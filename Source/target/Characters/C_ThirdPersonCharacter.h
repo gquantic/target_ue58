@@ -1,0 +1,83 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+
+class USpringArmComponent;
+class UInputAction;
+struct FInputActionValue;
+
+#include "C_ThirdPersonCharacter.generated.h"
+
+UCLASS()
+class TARGET_API AC_ThirdPersonCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	// Sets default values for this character's properties
+	AC_ThirdPersonCharacter();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CameraSensitivity = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CameraZoomStep = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CameraZoomSmoothness = 8.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float DefaultCameraDistance = 1200.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float MaxCameraDistance = 1400.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float MinimalCameraDistance = 600.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CameraPitch = -55.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CameraYaw = 0.0f;
+
+	// Camera components
+	UPROPERTY()
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	// Camera input actions
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	TObjectPtr<UInputAction> CameraRotateHoldAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	TObjectPtr<UInputAction> CameraMouseDeltaAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	TObjectPtr<UInputAction> CameraZoomAction;
+
+	// Camera state
+	bool bIsCameraRotating = false;
+
+	float TargetCameraDistance = 1200.0f;
+
+	// Camera functions
+	void StartCameraRotation(const FInputActionValue& Value);
+	void StopCameraRotation(const FInputActionValue& Value);
+	void RotateCamera(const FInputActionValue& Value);
+	void ZoomCamera(const FInputActionValue& Value);
+
+protected:
+	// Called when the game starts or when spawned
+	virtual void BeginPlay() override;
+
+public:	
+	// Called every frame
+	virtual void Tick(float DeltaTime) override;
+
+	// Called to bind functionality to input
+	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+};
