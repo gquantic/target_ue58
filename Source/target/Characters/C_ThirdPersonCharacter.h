@@ -60,6 +60,17 @@ public:
 
 	// Camera state
 	bool bIsCameraRotating = false;
+	FDelegateHandle RotationActivationHandle;
+#if PLATFORM_WINDOWS
+	FDelegateHandle RotationLockHandle;
+	FIntPoint RotationLockPoint = FIntPoint::ZeroValue;
+	void MaintainRotationLock(float DeltaTime);
+#endif
+	void OnRotationActivationChanged(bool bActive);
+	TWeakObjectPtr<APlayerController> RotationController;
+	void FinishCameraRotation();
+	virtual void UnPossessed() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	float TargetCameraDistance = 1200.0f;
 

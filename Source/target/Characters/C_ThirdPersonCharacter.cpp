@@ -5,6 +5,26 @@
 
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/ICursor.h"
+#if PLATFORM_WINDOWS
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
+#include "Windows/WindowsHWrapper.h"
+#endif
+
+namespace
+{
+	void ShowGameplayCursor(APlayerController& Player)
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+		Player.SetShowMouseCursor(true);
+		Player.SetInputMode(InputMode);
+	}
+}
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
@@ -119,12 +139,121 @@ void AC_ThirdPersonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerI
 
 void AC_ThirdPersonCharacter::StartCameraRotation(const FInputActionValue& Value)
 {
+	APlayerController* Player = Cast<APlayerController>(GetController());
+	if (bIsCameraRotating || !Player || !Player->IsLocalController())
+	{
+		return;
+	}
+
+	if (!FSlateApplication::IsInitialized())
+	{
+		return;
+	}
+
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const TSharedPtr<ICursor> Cursor = Slate.GetPlatformCursor();
+	if (!Cursor.IsValid() || !Slate.IsActive())
+	{
+		return;
+	}
+
+#if PLATFORM_WINDOWS
+	// Platform cursor bounds use desktop pixels, including negative monitor offsets.
+	const FVector2D Position = Cursor->GetPosition();
+	RotationLockPoint = FIntPoint(FMath::RoundToInt(Position.X), FMath::RoundToInt(Position.Y));
+#endif
+	RotationController = Player;
 	bIsCameraRotating = true;
+	RotationActivationHandle = Slate.OnApplicationActivationStateChanged().AddUObject(
+		this, &AC_ThirdPersonCharacter::OnRotationActivationChanged);
+
+	Player->SetShowMouseCursor(true);
+	Player->SetInputMode(FInputModeGameOnly());
+#if PLATFORM_WINDOWS
+	// GameOnly queues a viewport-wide lock that can override an immediate lock.
+	RotationLockHandle = Slate.OnPostTick().AddUObject(this, &AC_ThirdPersonCharacter::MaintainRotationLock);
+	MaintainRotationLock(0.0f);
+#endif
+}
+
+#if PLATFORM_WINDOWS
+void AC_ThirdPersonCharacter::MaintainRotationLock(float DeltaTime)
+{
+	if (!bIsCameraRotating)
+	{
+		return;
+	}
+
+	APlayerController* Player = RotationController.Get();
+	UGameViewportClient* Viewport = Player ? Player->GetWorld()->GetGameViewport() : nullptr;
+	const TSharedPtr<SViewport> Widget = Viewport ? Viewport->GetGameViewportWidget() : nullptr;
+	FSlateApplication& Slate = FSlateApplication::Get();
+	if (!Slate.IsActive() || !Widget.IsValid() || (!Widget->HasKeyboardFocus() && !Widget->HasMouseCapture()))
+	{
+		FinishCameraRotation();
+		return;
+	}
+
+	const int32 X = RotationLockPoint.X;
+	const int32 Y = RotationLockPoint.Y;
+	const RECT Bounds{X, Y, X + 1, Y + 1};
+	// Reapply the clip after Slate processes viewport capture, without moving the cursor.
+	Slate.GetPlatformCursor()->Lock(&Bounds);
+}
+#endif
+
+void AC_ThirdPersonCharacter::OnRotationActivationChanged(bool bActive)
+{
+	if (!bActive)
+	{
+		FinishCameraRotation();
+	}
 }
 
 void AC_ThirdPersonCharacter::StopCameraRotation(const FInputActionValue& Value)
 {
+	FinishCameraRotation();
+}
+
+void AC_ThirdPersonCharacter::FinishCameraRotation()
+{
+	if (!bIsCameraRotating)
+	{
+		return;
+	}
 	bIsCameraRotating = false;
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication& Slate = FSlateApplication::Get();
+		Slate.OnApplicationActivationStateChanged().Remove(RotationActivationHandle);
+#if PLATFORM_WINDOWS
+		Slate.OnPostTick().Remove(RotationLockHandle);
+		RotationLockHandle.Reset();
+		const TSharedPtr<ICursor> Cursor = Slate.GetPlatformCursor();
+		if (Cursor.IsValid())
+		{
+			Cursor->Lock(nullptr);
+		}
+#endif
+		if (APlayerController* Player = RotationController.Get())
+		{
+			ShowGameplayCursor(*Player);
+		}
+	}
+	RotationActivationHandle.Reset();
+	RotationController.Reset();
+}
+
+void AC_ThirdPersonCharacter::UnPossessed()
+{
+	FinishCameraRotation();
+	Super::UnPossessed();
+}
+
+void AC_ThirdPersonCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FinishCameraRotation();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AC_ThirdPersonCharacter::RotateCamera(const FInputActionValue& Value)
@@ -143,6 +272,13 @@ void AC_ThirdPersonCharacter::RotateCamera(const FInputActionValue& Value)
 void AC_ThirdPersonCharacter::PawnClientRestart()
 {
 	Super::PawnClientRestart();
+
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (PlayerController && PlayerController->IsLocalController())
+	{
+		ShowGameplayCursor(*PlayerController);
+	}
+
 	if (CameraBoom)
 	{
 		ApplyCameraRotation();

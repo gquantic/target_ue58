@@ -19,6 +19,7 @@ public class target : ModuleRules
             "EnhancedInput"
         });
 
-        PrivateDependencyModuleNames.AddRange(new string[] { });
+        PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore" });
+
     }
 }
