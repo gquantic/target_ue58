@@ -74,9 +74,6 @@ public:
 private:
 	void UpdateCursorAim();
 	void StopCursorAim();
-	void UpdateCursorPan(APlayerController& Player, const FVector& Direction, float MaxOffset);
-	FVector CurrentAimOffset = FVector::ZeroVector;
-	FVector TargetAimOffset = FVector::ZeroVector;
 	void StartFastRun();
 	void StopFastRun();
 	void UpdateRunSpeed();
@@ -116,12 +113,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rotation")
 	float CameraYaw = 0.0f;
 
-	// Camera components
-	UPROPERTY()
-	TObjectPtr<USpringArmComponent> CameraBoom;
-
-	FVector InitialCameraSocketOffset = FVector::ZeroVector;
-	void UpdateCameraFraming();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Camera")
+	TObjectPtr<class UPlayerCameraRigComponent> CameraRig;
 
 	// Camera input actions
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Input")
@@ -133,28 +126,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Input")
 	TObjectPtr<UInputAction> CameraZoomAction;
 
-	// Camera state
-	bool bIsCameraRotating = false;
-	FDelegateHandle RotationActivationHandle;
-#if PLATFORM_WINDOWS
-	FDelegateHandle RotationLockHandle;
-	FIntPoint RotationLockPoint = FIntPoint::ZeroValue;
-	void MaintainRotationLock(float DeltaTime);
-#endif
-	void OnRotationActivationChanged(bool bActive);
-	TWeakObjectPtr<APlayerController> RotationController;
-	void FinishCameraRotation();
 	virtual void UnPossessed() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	float TargetCameraDistance = 1200.0f;
-
-	// Camera functions
-	void StartCameraRotation(const FInputActionValue& Value);
-	void StopCameraRotation(const FInputActionValue& Value);
-	void RotateCamera(const FInputActionValue& Value);
-	void ApplyCameraRotation();
-	void ZoomCamera(const FInputActionValue& Value);
 
 protected:
 	// Called when the game starts or when spawned
