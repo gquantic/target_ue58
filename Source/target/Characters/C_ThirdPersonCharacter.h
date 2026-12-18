@@ -49,6 +49,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aiming|Camera", meta = (ClampMin = "0", Units = "cm"))
 	float MaxAimCameraOffset = 500.0f;
 
+	/** Fraction of MaxAimCameraOffset available without aiming. Zero disables free cursor pan. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Framing", meta = (ClampMin = "0", ClampMax = "1"))
+	float FreeCursorPanRatio = 0.5f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aiming|Camera", meta = (ClampMin = "0"))
 	float AimCameraInterpSpeed = 5.0f;
 
@@ -70,7 +74,7 @@ public:
 private:
 	void UpdateCursorAim();
 	void StopCursorAim();
-	void UpdateAimOffset(APlayerController& Player, const FVector& Direction);
+	void UpdateCursorPan(APlayerController& Player, const FVector& Direction, float MaxOffset);
 	FVector CurrentAimOffset = FVector::ZeroVector;
 	FVector TargetAimOffset = FVector::ZeroVector;
 	void StartFastRun();

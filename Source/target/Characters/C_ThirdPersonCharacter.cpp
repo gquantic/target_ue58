@@ -85,6 +85,20 @@ void AC_ThirdPersonCharacter::Tick(float DeltaTime)
 
 	if (CameraBoom)
 	{
+		if (!bIsAimingAtCursor)
+		{
+			TargetAimOffset = FVector::ZeroVector;
+			APlayerController* Player = Cast<APlayerController>(GetController());
+			FVector Origin, Ray;
+			if (FreeCursorPanRatio > 0.0f && Player && Player->IsLocalController() &&
+				Player->DeprojectMousePositionToWorld(Origin, Ray) && Ray.Z < -KINDA_SMALL_NUMBER)
+			{
+				// Project onto the neutral framing plane without tracing terrain or turning the pawn.
+				const FVector Anchor = GetActorLocation() + CurrentAimOffset;
+				const FVector Point = Origin + Ray * ((Anchor.Z - Origin.Z) / Ray.Z);
+				UpdateCursorPan(*Player, Point - Anchor, MaxAimCameraOffset * FreeCursorPanRatio);
+			}
+		}
 		CurrentAimOffset = FMath::VInterpTo(CurrentAimOffset, TargetAimOffset, DeltaTime,
 			bIsAimingAtCursor ? AimCameraInterpSpeed : AimCameraReturnSpeed);
 		UpdateCameraFraming();
@@ -149,11 +163,12 @@ void AC_ThirdPersonCharacter::UpdateCursorAim()
 		Movement->bUseControllerDesiredRotation = false;
 		bUseControllerRotationYaw = false;
 		bIsAimingAtCursor = true;
+		TargetCameraDistance = DefaultCameraDistance;
 		UpdateRunSpeed();
 	}
 
 	const FVector Direction = Target - Location;
-	UpdateAimOffset(*Player, Direction);
+	UpdateCursorPan(*Player, Direction, MaxAimCameraOffset);
 	if (Direction.SizeSquared2D() > FMath::Square(AimDeadZone))
 	{
 		// Follow the shortest arc without changing the camera-relative movement axes.
@@ -168,7 +183,7 @@ void AC_ThirdPersonCharacter::UpdateCursorAim()
 	}
 }
 
-void AC_ThirdPersonCharacter::UpdateAimOffset(APlayerController& Player, const FVector& Direction)
+void AC_ThirdPersonCharacter::UpdateCursorPan(APlayerController& Player, const FVector& Direction, float MaxOffset)
 {
 	TargetAimOffset = FVector::ZeroVector;
 	int32 Width, Height;
@@ -191,7 +206,7 @@ void AC_ThirdPersonCharacter::UpdateAimOffset(APlayerController& Player, const F
 	}
 	const double Reach = FMath::Max(FMath::Abs(Delta.X) / RangeX, FMath::Abs(Delta.Y) / RangeY);
 	const double Strength = FMath::Clamp((Reach - AimCameraDeadZone) / (1.0 - AimCameraDeadZone), 0.0, 1.0);
-	TargetAimOffset = Direction.GetSafeNormal2D() * (MaxAimCameraOffset * Strength);
+	TargetAimOffset = Direction.GetSafeNormal2D() * (MaxOffset * Strength);
 }
 
 void AC_ThirdPersonCharacter::StopCursorAim()
