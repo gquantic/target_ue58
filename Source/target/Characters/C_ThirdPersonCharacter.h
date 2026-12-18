@@ -67,11 +67,13 @@ public:
 	void StartCameraRotation(const FInputActionValue& Value);
 	void StopCameraRotation(const FInputActionValue& Value);
 	void RotateCamera(const FInputActionValue& Value);
+	void ApplyCameraRotation();
 	void ZoomCamera(const FInputActionValue& Value);
 
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+	virtual void PawnClientRestart() override;
 
 public:	
 	// Called every frame

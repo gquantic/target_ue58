@@ -4,6 +4,7 @@
 #include "Characters/C_ThirdPersonCharacter.h"
 
 #include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/Controller.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
@@ -34,9 +35,7 @@ void AC_ThirdPersonCharacter::BeginPlay()
 
 		CameraBoom->SetUsingAbsoluteRotation(true);
 
-		CameraBoom->SetWorldRotation(
-			FRotator(CameraPitch, CameraYaw, 0.0f)
-		);
+		ApplyCameraRotation();
 	}
 	else
 	{
@@ -137,11 +136,32 @@ void AC_ThirdPersonCharacter::RotateCamera(const FInputActionValue& Value)
 		return;
 	}
 
-	CameraYaw += MouseDelta.X * CameraSensitivity;
+	CameraYaw = FRotator::NormalizeAxis(CameraYaw + MouseDelta.X * CameraSensitivity);
+	ApplyCameraRotation();
+}
 
+void AC_ThirdPersonCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	if (CameraBoom)
+	{
+		ApplyCameraRotation();
+	}
+}
+
+void AC_ThirdPersonCharacter::ApplyCameraRotation()
+{
 	CameraBoom->SetWorldRotation(
 		FRotator(CameraPitch, CameraYaw, 0.0f)
 	);
+
+	// Keep the movement axes aligned with the camera without applying its downward pitch.
+	if (Controller && IsLocallyControlled())
+	{
+		FRotator ControlRotation = Controller->GetControlRotation();
+		ControlRotation.Yaw = CameraYaw;
+		Controller->SetControlRotation(ControlRotation);
+	}
 }
 
 void AC_ThirdPersonCharacter::ZoomCamera(const FInputActionValue& Value)
