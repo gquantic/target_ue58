@@ -54,6 +54,8 @@ void AC_ThirdPersonCharacter::BeginPlay()
 		CameraBoom->TargetArmLength = DefaultCameraDistance;
 
 		CameraBoom->SetUsingAbsoluteRotation(true);
+		InitialCameraSocketOffset = CameraBoom->SocketOffset;
+		UpdateCameraFraming();
 
 		ApplyCameraRotation();
 	}
@@ -64,6 +66,13 @@ void AC_ThirdPersonCharacter::BeginPlay()
 	}
 }
 
+void AC_ThirdPersonCharacter::UpdateCameraFraming()
+{
+	// SocketOffset follows the boom after position lag. Undo pitch to keep the shift horizontal.
+	const FVector LocalForward = FRotator(CameraPitch, 0.0f, 0.0f).UnrotateVector(FVector::ForwardVector);
+	CameraBoom->SocketOffset = InitialCameraSocketOffset + LocalForward * CameraForwardOffset;
+}
+
 // Called every frame
 void AC_ThirdPersonCharacter::Tick(float DeltaTime)
 {
@@ -71,6 +80,7 @@ void AC_ThirdPersonCharacter::Tick(float DeltaTime)
 
 	if (CameraBoom)
 	{
+		UpdateCameraFraming();
 		CameraBoom->TargetArmLength = FMath::FInterpTo(
 			CameraBoom->TargetArmLength,
 			TargetCameraDistance,

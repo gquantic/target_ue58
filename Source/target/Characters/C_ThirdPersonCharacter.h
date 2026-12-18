@@ -20,42 +20,49 @@ public:
 	// Sets default values for this character's properties
 	AC_ThirdPersonCharacter();
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	/** Horizontal offset toward the top of the screen. Zero restores the original framing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Framing", meta = (Units = "cm"))
+	float CameraForwardOffset = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rotation")
 	float CameraSensitivity = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Zoom")
 	float CameraZoomStep = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Zoom")
 	float CameraZoomSmoothness = 8.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Distance")
 	float DefaultCameraDistance = 1200.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Distance")
 	float MaxCameraDistance = 1400.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Distance")
 	float MinimalCameraDistance = 600.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rotation")
 	float CameraPitch = -55.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Rotation")
 	float CameraYaw = 0.0f;
 
 	// Camera components
 	UPROPERTY()
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
+	FVector InitialCameraSocketOffset = FVector::ZeroVector;
+	void UpdateCameraFraming();
+
 	// Camera input actions
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Input")
 	TObjectPtr<UInputAction> CameraRotateHoldAction;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Input")
 	TObjectPtr<UInputAction> CameraMouseDeltaAction;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Camera")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Input")
 	TObjectPtr<UInputAction> CameraZoomAction;
 
 	// Camera state
