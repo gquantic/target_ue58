@@ -2,6 +2,8 @@
 #include "World/C_WorldGameState.h"
 #include "EngineUtils.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "CollisionQueryParams.h"
 #include "GameFramework/Pawn.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
@@ -90,6 +92,51 @@ namespace
 	}
 }
 
+bool UPlayerCameraRigComponent::IsLitForVision(const AActor& Target)
+{
+	UWorld* World = GetWorld();
+	const double Now = World->GetTimeSeconds();
+	// Cache membership only. Moving lights and switches are evaluated live.
+	if (Now >= NextLightScan)
+	{
+		NextLightScan = Now + 0.25;
+		VisionLights.Reset();
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			TInlineComponentArray<UPointLightComponent*> Lights(*It);
+			for (UPointLightComponent* Light : Lights)
+				VisionLights.Add(Light);
+		}
+	}
+
+	const FVector Sample = Target.GetActorLocation();
+	for (const auto& Entry : VisionLights)
+	{
+		const UPointLightComponent* Light = Entry.Get();
+		if (!Light || !Light->IsRegistered() || !Light->IsVisible() || !Light->bAffectsWorld
+			|| Light->Intensity <= 0.f || Light->LightColor.R + Light->LightColor.G + Light->LightColor.B == 0
+			|| !Light->GetOwner() || Light->GetOwner()->IsHidden())
+			continue;
+
+		const FVector Origin = Light->GetComponentLocation();
+		const FVector Ray = Sample - Origin;
+		if (Ray.SizeSquared() >= FMath::Square(Light->AttenuationRadius))
+			continue;
+		if (const auto* Spot = Cast<USpotLightComponent>(Light))
+		{
+			const double CosLimit = FMath::Cos(FMath::DegreesToRadians(Spot->OuterConeAngle));
+			if (FVector::DotProduct(Ray, Spot->GetForwardVector()) < Ray.Size() * CosLimit)
+				continue;
+		}
+
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(VisionLight), false, &Target);
+		Params.AddIgnoredActor(Light->GetOwner());
+		if (!World->LineTraceTestByChannel(Origin, Sample, ECC_Visibility, Params))
+			return true;
+	}
+	return false;
+}
+
 void UPlayerCameraRigComponent::UpdateVision(APlayerController* Player, float DeltaTime)
 {
 	if (VisionPlayer.Get() != Player || !Player)
@@ -120,7 +167,8 @@ void UPlayerCameraRigComponent::UpdateVision(APlayerController* Player, float De
 	const float Night = FMath::Clamp(NightFactor, 0.f, 1.f);
 	const float Angle = FMath::Clamp(FMath::Lerp(DayAngle, NightAngle, Night), 0.f, 180.f);
 	const double Limit = FMath::Cos(FMath::DegreesToRadians(Angle * 0.5));
-	const double Range = FMath::Max(0.f, FMath::Lerp(DayRange, NightRange, Night));
+	const double MaxRange = FMath::Max(0.f, DayRange);
+	const double Range = FMath::Clamp(FMath::Lerp(DayRange, NightRange, Night), 0.f, static_cast<float>(MaxRange));
 	const FVector Forward = GetOwner()->GetActorForwardVector().GetSafeNormal2D();
 	TSet<TWeakObjectPtr<AActor>> Next;
 	TMap<TWeakObjectPtr<AActor>, float> Holds;
@@ -140,7 +188,19 @@ void UPlayerCameraRigComponent::UpdateVision(APlayerController* Player, float De
 
 		const FVector Offset = Target->GetActorLocation() - GetOwner()->GetActorLocation();
 		const double Distance = Offset.Size2D();
-		const bool bInCone = Distance <= Range && FVector::DotProduct(Forward, Offset) >= Distance * Limit;
+		// The hard cap also overrides any pending hold or fade, independent of zoom.
+		if (Distance > MaxRange)
+		{
+			if (VisionHidden.Contains(Target) || !Player->HiddenActors.Contains(Target))
+			{
+				if (!VisionHidden.Contains(Target))
+					Player->HiddenActors.Add(Target);
+				Next.Add(Target);
+			}
+			continue;
+		}
+		const bool bInCone = FVector::DotProduct(Forward, Offset) >= Distance * Limit
+			&& (Distance <= Range || (Night > 0.f && IsLitForVision(*Target)));
 		const bool bHidden = VisionHidden.Contains(Target);
 		const float* PreviousHold = VisionHoldRemaining.Find(Target);
 		bool bVisible = bInCone;

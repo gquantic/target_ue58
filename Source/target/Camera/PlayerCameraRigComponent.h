@@ -45,6 +45,10 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	bool IsLitForVision(const AActor& Target);
+	TArray<TWeakObjectPtr<class UPointLightComponent>> VisionLights;
+	double NextLightScan = 0.0;
+
 	UPROPERTY(EditDefaultsOnly, Category="Vision", meta=(ClampMin="0"))
 	float VisionFadeSeconds = 0.25f;
 
