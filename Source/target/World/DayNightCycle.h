@@ -28,7 +28,7 @@ public:
 	float SunLux = 10.f;
 
 	UPROPERTY(EditAnywhere, Category="Sky", meta=(ClampMin="0"))
-	float MoonLux = 0.25f;
+	float MoonLux = 0.05f;
 
 	UPROPERTY(EditAnywhere, Category="Sky")
 	FLinearColor DayColor = FLinearColor(1.f, 0.96f, 0.88f);
