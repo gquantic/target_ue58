@@ -14,6 +14,21 @@ class TARGET_API UPlayerCameraRigComponent : public UActorComponent
 {
 	GENERATED_BODY()
 public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vision", meta=(ClampMin="0", ClampMax="1"))
+	float NightFactor = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Vision")
+	float DayAngle = 140.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Vision")
+	float NightAngle = 80.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Vision")
+	float DayRange = 3500.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Vision")
+	float NightRange = 1500.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera")
 	TObjectPtr<UPlayerCameraProfile> Profile;
 
@@ -30,6 +45,18 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UPROPERTY(EditDefaultsOnly, Category="Vision", meta=(ClampMin="0"))
+	float VisionFadeSeconds = 0.25f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Vision", meta=(ClampMin="0"))
+	float VisionHideDelaySeconds = 0.5f;
+
+	void UpdateVision(APlayerController* Player, float DeltaTime = 0.f);
+	TMap<TWeakObjectPtr<AActor>, float> VisionFades;
+	TMap<TWeakObjectPtr<AActor>, float> VisionHoldRemaining;
+	TWeakObjectPtr<APlayerController> VisionPlayer;
+	TSet<TWeakObjectPtr<AActor>> VisionHidden;
+
 	FPlayerCameraSettings Fallback;
 	FPlayerCameraSettings Settings;
 	float CameraYaw = 0;

@@ -1,4 +1,7 @@
 #include "Camera/PlayerCameraRigComponent.h"
+#include "World/C_WorldGameState.h"
+#include "EngineUtils.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/Pawn.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
@@ -74,8 +77,140 @@ void UPlayerCameraRigComponent::UpdateCameraFraming()
 }
 
 
+namespace
+{
+	// Reserve Custom Primitive Data float 31. Zero keeps unmodified meshes visible.
+	void SetVisionFade(AActor& Target, float Fade)
+	{
+		TInlineComponentArray<UPrimitiveComponent*> Parts(&Target);
+		for (UPrimitiveComponent* Part : Parts)
+		{
+			Part->SetCustomPrimitiveDataFloat(31, FMath::SmoothStep(0.f, 1.f, Fade));
+		}
+	}
+}
+
+void UPlayerCameraRigComponent::UpdateVision(APlayerController* Player, float DeltaTime)
+{
+	if (VisionPlayer.Get() != Player || !Player)
+	{
+		if (APlayerController* Previous = VisionPlayer.Get())
+		{
+			for (auto Target : VisionHidden)
+			{
+				if (Target.IsValid())
+					Previous->HiddenActors.Remove(Target.Get());
+			}
+		}
+		for (const auto& Entry : VisionFades)
+			if (Entry.Key.IsValid())
+				SetVisionFade(*Entry.Key.Get(), 0.f);
+		VisionFades.Reset();
+		VisionHoldRemaining.Reset();
+		VisionHidden.Reset();
+		VisionPlayer = Player;
+	}
+	if (!Player)
+		return;
+
+	if (const auto* Clock = GetWorld()->GetGameState<AC_WorldGameState>())
+	{
+		NightFactor = Clock->GetNightFactor();
+	}
+	const float Night = FMath::Clamp(NightFactor, 0.f, 1.f);
+	const float Angle = FMath::Clamp(FMath::Lerp(DayAngle, NightAngle, Night), 0.f, 180.f);
+	const double Limit = FMath::Cos(FMath::DegreesToRadians(Angle * 0.5));
+	const double Range = FMath::Max(0.f, FMath::Lerp(DayRange, NightRange, Night));
+	const FVector Forward = GetOwner()->GetActorForwardVector().GetSafeNormal2D();
+	TSet<TWeakObjectPtr<AActor>> Next;
+	TMap<TWeakObjectPtr<AActor>, float> Holds;
+	TMap<TWeakObjectPtr<AActor>, float> Fades;
+	// Primitive data is shared between views. Keep split-screen hiding per controller.
+	const float Step = VisionFadeSeconds > 0.f && GetWorld()->GetNumPlayerControllers() == 1
+		? DeltaTime / VisionFadeSeconds : 1.f;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		AActor* Target = *It;
+		if (Target == GetOwner() || Target->IsAttachedTo(GetOwner()) || Target->ActorHasTag(TEXT("AlwaysVisible")))
+			continue;
+		const auto* Root = Cast<UPrimitiveComponent>(Target->GetRootComponent());
+		if (!Target->IsA<APawn>() && !(Root && Root->Mobility == EComponentMobility::Movable)
+			&& !Target->ActorHasTag(TEXT("VisionDynamic")))
+			continue;
+
+		const FVector Offset = Target->GetActorLocation() - GetOwner()->GetActorLocation();
+		const double Distance = Offset.Size2D();
+		const bool bInCone = Distance <= Range && FVector::DotProduct(Forward, Offset) >= Distance * Limit;
+		const bool bHidden = VisionHidden.Contains(Target);
+		const float* PreviousHold = VisionHoldRemaining.Find(Target);
+		bool bVisible = bInCone;
+		float FadeStep = Step;
+		if (bInCone)
+		{
+			// Each re-entry cancels the previous countdown, even during a fade.
+			Holds.Add(Target, VisionHideDelaySeconds);
+		}
+		else if (PreviousHold)
+		{
+			const float Remaining = *PreviousHold - DeltaTime;
+			if (Remaining > 0.f)
+			{
+				Holds.Add(Target, Remaining);
+				bVisible = true;
+			}
+			else if (Step < 1.f || (VisionFadeSeconds > 0.f && GetWorld()->GetNumPlayerControllers() == 1))
+			{
+				// Only the part of this frame after expiry counts towards fading.
+				FadeStep = FMath::Max(-Remaining / VisionFadeSeconds, 0.f);
+				if (FadeStep == 0.f)
+				{
+					Holds.Add(Target, 0.f);
+					bVisible = true;
+					FadeStep = Step;
+				}
+			}
+		}
+
+		// Newly encountered objects outside the cone must never flash into view.
+		const float* Current = VisionFades.Find(Target);
+		const float Start = Current ? *Current : (bHidden ? 1.f : 0.f);
+		if (Current || (bVisible && bHidden) || (!bVisible && PreviousHold))
+		{
+			const float Fade = FMath::Clamp(Start + (bVisible ? -FadeStep : FadeStep), 0.f, 1.f);
+			if (Fade > 0.f && Fade < 1.f)
+			{
+				SetVisionFade(*Target, Fade);
+				Fades.Add(Target, Fade);
+				continue;
+			}
+		}
+		if (bVisible)
+			continue;
+
+		if (!bHidden)
+		{
+			if (Player->HiddenActors.Contains(Target))
+				continue;
+			Player->HiddenActors.Add(Target);
+		}
+		Next.Add(Target);
+	}
+	for (auto Target : VisionHidden)
+	{
+		if (Target.IsValid() && !Next.Contains(Target))
+			Player->HiddenActors.Remove(Target.Get());
+	}
+	for (const auto& Entry : VisionFades)
+		if (Entry.Key.IsValid() && !Fades.Contains(Entry.Key))
+			SetVisionFade(*Entry.Key.Get(), 0.f);
+	VisionFades = MoveTemp(Fades);
+	VisionHoldRemaining = MoveTemp(Holds);
+	VisionHidden = MoveTemp(Next);
+}
+
 void UPlayerCameraRigComponent::UpdateView(float DeltaTime, bool bIsAimingAtCursor)
 {
+	UpdateVision(LocalPlayerController(), DeltaTime);
 	if (!LocalPlayerController()) return;
 	if (CameraBoom)
 	{
@@ -290,6 +425,7 @@ void UPlayerCameraRigComponent::FinishCameraRotation()
 
 void UPlayerCameraRigComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	UpdateVision(nullptr);
 	FinishCameraRotation();
 	Super::EndPlay(EndPlayReason);
 }
